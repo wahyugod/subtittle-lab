@@ -1,6 +1,42 @@
 import { Video, Music } from "lucide-react";
 
-export default function VideoPreview({ file, previewUrl, videoRef, onDuration }) {
+function SubtitleCaption({ segment }) {
+  if (!segment?.text?.trim()) return null;
+
+  return (
+    <div className="subtitle-preview-overlay" aria-live="off">
+      <span className="subtitle-preview-text">{segment.text}</span>
+    </div>
+  );
+}
+
+export default function VideoPreview({
+  file,
+  previewUrl,
+  videoRef,
+  onDuration,
+  onTimeUpdate,
+  currentTime = 0,
+  segments = [],
+}) {
+  function syncMediaTime(event) {
+    onTimeUpdate?.(event.currentTarget.currentTime || 0);
+  }
+
+  function syncDuration(event) {
+    onDuration?.(event.currentTarget.duration);
+    syncMediaTime(event);
+  }
+
+  const activeSegment = segments.find((segment) => {
+    const start = Number(segment.start);
+    const end = Number(segment.end);
+    return Number.isFinite(start)
+      && Number.isFinite(end)
+      && currentTime >= start
+      && currentTime < end;
+  });
+
   if (!file) {
     return (
       <div className="media-empty flex aspect-video flex-col items-center justify-center">
@@ -12,28 +48,38 @@ export default function VideoPreview({ file, previewUrl, videoRef, onDuration })
 
   if (file.type.startsWith("video/")) {
     return (
-      <video
-        ref={videoRef}
-        src={previewUrl}
-        controls
-        onLoadedMetadata={(event) => onDuration?.(event.currentTarget.duration)}
-        className="media-video aspect-video w-full object-contain"
-      />
+      <div className="media-stage media-video-stage">
+        <video
+          ref={videoRef}
+          src={previewUrl}
+          controls
+          onLoadedMetadata={syncDuration}
+          onTimeUpdate={syncMediaTime}
+          onSeeked={syncMediaTime}
+          onPlay={syncMediaTime}
+          className="media-video-element"
+        />
+        <SubtitleCaption segment={activeSegment} />
+      </div>
     );
   }
 
   if (file.type.startsWith("audio/")) {
     return (
-      <div className="audio-preview flex aspect-video flex-col items-center justify-center">
+      <div className="audio-preview media-stage flex aspect-video flex-col items-center justify-center">
         <Music size={48} aria-hidden="true" />
         <p className="mt-4 max-w-[80%] truncate text-sm">{file.name}</p>
         <audio
           ref={videoRef}
           src={previewUrl}
           controls
-          onLoadedMetadata={(event) => onDuration?.(event.currentTarget.duration)}
+          onLoadedMetadata={syncDuration}
+          onTimeUpdate={syncMediaTime}
+          onSeeked={syncMediaTime}
+          onPlay={syncMediaTime}
           className="mt-5 w-[85%]"
         />
+        <SubtitleCaption segment={activeSegment} />
       </div>
     );
   }

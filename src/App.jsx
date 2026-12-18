@@ -57,6 +57,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [segments, setSegments] = useState([]);
   const [duration, setDuration] = useState(0);
+  const [mediaTime, setMediaTime] = useState(0);
   const mediaRef = useRef(null);
   const settingsError = validateTranscriptionSettings(settings);
 
@@ -174,6 +175,7 @@ export default function App() {
     setProgress(0);
     setError("");
     setDuration(0);
+    setMediaTime(0);
   }
 
   function handleBackendConnected(url) {
@@ -507,6 +509,9 @@ export default function App() {
                 previewUrl={previewUrl}
                 videoRef={mediaRef}
                 onDuration={setDuration}
+                onTimeUpdate={setMediaTime}
+                currentTime={mediaTime}
+                segments={segments}
               />
               {duration > 0 && (
                 <p className="duration-note mt-3 text-xs">
