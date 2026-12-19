@@ -465,6 +465,17 @@ h1, h2, h3 {
   box-shadow: 4px 4px 0 var(--nb-black);
 }
 
+.nb-button-blue {
+  background: var(--nb-blue);
+  color: var(--nb-black);
+  box-shadow: 4px 4px 0 var(--nb-black);
+}
+
+.copy-feedback {
+  color: var(--nb-ink-soft);
+  font-weight: 700;
+}
+
 .nb-button:hover:not(:disabled) {
   transform: translate(-2px, -2px);
   box-shadow: 6px 6px 0 var(--nb-black);

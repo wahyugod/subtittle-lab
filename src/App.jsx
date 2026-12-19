@@ -4,6 +4,7 @@ import {
   Languages,
   Sparkles,
   Download,
+  Copy,
   Wifi,
   WifiOff,
   RotateCcw,
@@ -56,6 +57,7 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [segments, setSegments] = useState([]);
+  const [copyFeedback, setCopyFeedback] = useState("");
   const [duration, setDuration] = useState(0);
   const [mediaTime, setMediaTime] = useState(0);
   const mediaRef = useRef(null);
@@ -170,12 +172,30 @@ export default function App() {
   function handleFileChange(newFile) {
     setFile(newFile);
     setSegments([]);
+    setCopyFeedback("");
     setTaskId(null);
     setStatus(null);
     setProgress(0);
     setError("");
     setDuration(0);
     setMediaTime(0);
+  }
+
+  function handleSegmentsChange(nextSegments) {
+    setSegments(nextSegments);
+    setCopyFeedback("");
+  }
+
+  async function handleCopySrt() {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API is unavailable.");
+      }
+      await navigator.clipboard.writeText(generateSRT(segments));
+      setCopyFeedback("Isi SRT berhasil disalin.");
+    } catch {
+      setCopyFeedback("SRT gagal disalin. Pastikan clipboard diizinkan oleh browser.");
+    }
   }
 
   function handleBackendConnected(url) {
@@ -209,6 +229,7 @@ export default function App() {
     }
 
     setError("");
+    setCopyFeedback("");
     setProgress(0);
     setTaskId(null);
     setStatus("queued");
@@ -531,13 +552,13 @@ export default function App() {
               <div className="max-h-[500px] space-y-3 overflow-y-auto pr-1">
                 <SubtitleEditor
                   segments={segments}
-                  onChange={setSegments}
+                  onChange={handleSegmentsChange}
                   onSeek={seekMedia}
                 />
               </div>
 
               {segments.length > 0 && (
-                <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <button
                     onClick={() =>
                       downloadSubtitle(
@@ -549,6 +570,14 @@ export default function App() {
                     className="nb-button nb-button-red flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold"
                   >
                     <Download size={16} aria-hidden="true" /> Export SRT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopySrt}
+                    className="nb-button nb-button-blue flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold"
+                    aria-label="Salin isi SRT"
+                  >
+                    <Copy size={16} aria-hidden="true" /> Salin
                   </button>
                   <button
                     onClick={() =>
@@ -563,6 +592,11 @@ export default function App() {
                     <Download size={16} aria-hidden="true" /> Export VTT
                   </button>
                 </div>
+              )}
+              {copyFeedback && (
+                <p className="copy-feedback mt-3 text-center text-xs" role="status" aria-live="polite">
+                  {copyFeedback}
+                </p>
               )}
             </div>
           </section>
