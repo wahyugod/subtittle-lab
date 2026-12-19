@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AudioWaveform,
   Languages,
@@ -9,7 +9,7 @@ import {
   WifiOff,
   RotateCcw,
   ChevronDown,
-  Settings2,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import UploadPanel from "./components/UploadPanel";
@@ -17,6 +17,7 @@ import VideoPreview from "./components/VideoPreview";
 import SubtitleEditor from "./components/SubtitleEditor";
 import ProcessingStatus from "./components/ProcessingStatus";
 import BackendConnectionScreen from "./components/BackendConnectionScreen";
+import AppSettingsDialog from "./components/AppSettingsDialog";
 
 import {
   checkBackend,
@@ -40,6 +41,30 @@ import {
   TRANSCRIPTION_MODEL,
   validateTranscriptionSettings,
 } from "./utils/transcriptionSettings";
+import {
+  createDefaultAppPreferences,
+  loadAppPreferences,
+  loadTranscriptionSettings,
+  saveAppPreferences,
+  saveTranscriptionSettings,
+} from "./utils/appPreferences";
+
+function getActiveSegmentIndex(segments, currentTime) {
+  return segments.findIndex((segment) => {
+    const start = Number(segment.start);
+    const end = Number(segment.end);
+    return Number.isFinite(start) && Number.isFinite(end) && currentTime >= start && currentTime < end;
+  });
+}
+
+function safeExportBaseName(fileName) {
+  const safeName = String(fileName || "")
+    .replace(/\.(srt|vtt)$/i, "")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+    .replace(/[. ]+$/g, "")
+    .trim();
+  return safeName || "subtitles";
+}
 
 export default function App() {
   const [backend, setBackend] = useState("checking");
@@ -49,9 +74,11 @@ export default function App() {
   const [startupConnectionError, setStartupConnectionError] = useState("");
   const [backendRequestError, setBackendRequestError] = useState(false);
   const [isBackendSettingsOpen, setIsBackendSettingsOpen] = useState(false);
+  const [isAppSettingsOpen, setIsAppSettingsOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [settings, setSettings] = useState(() => ({ ...DEFAULT_TRANSCRIPTION_SETTINGS }));
+  const [settings, setSettings] = useState(loadTranscriptionSettings);
+  const [appPreferences, setAppPreferences] = useState(loadAppPreferences);
   const [taskId, setTaskId] = useState(null);
   const [status, setStatus] = useState(null);
   const [progress, setProgress] = useState(0);
@@ -62,9 +89,61 @@ export default function App() {
   const [mediaTime, setMediaTime] = useState(0);
   const mediaRef = useRef(null);
   const settingsError = validateTranscriptionSettings(settings);
+  const activeSegmentIndex = getActiveSegmentIndex(segments, mediaTime);
+
+  useEffect(() => {
+    saveTranscriptionSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    saveAppPreferences(appPreferences);
+  }, [appPreferences]);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.uiStyle = appPreferences.uiStyle;
+  }, [appPreferences.uiStyle]);
 
   function updateSetting(key, value) {
     setSettings((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function updateAppPreference(group, key, value) {
+    setAppPreferences((previous) => ({
+      ...previous,
+      [group]: { ...previous[group], [key]: value },
+    }));
+  }
+
+  function updateUiStyle(uiStyle) {
+    setAppPreferences((previous) => ({ ...previous, uiStyle }));
+  }
+
+  function openTranscriptionSettings() {
+    setIsAppSettingsOpen(false);
+    window.requestAnimationFrame(() => {
+      document.getElementById("transcription-settings")?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+  }
+
+  function resetTranscriptionSettings() {
+    setSettings({ ...DEFAULT_TRANSCRIPTION_SETTINGS });
+  }
+
+  function resetAllSettings() {
+    setAppPreferences(createDefaultAppPreferences());
+    resetTranscriptionSettings();
+  }
+
+  function downloadExport(format) {
+    const baseName = safeExportBaseName(appPreferences.export.fileName);
+    if (format === "vtt") {
+      downloadSubtitle(generateVTT(segments), `${baseName}.vtt`, "text/vtt");
+      return;
+    }
+    downloadSubtitle(generateSRT(segments), `${baseName}.srt`, "text/plain");
   }
 
   useEffect(() => {
@@ -304,16 +383,16 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setIsBackendSettingsOpen(true)}
-              className="nb-button nb-button-yellow backend-settings-action backend-header-item inline-flex items-center gap-2 px-3 py-2 text-xs"
+              onClick={() => setIsAppSettingsOpen(true)}
+              className="nb-button nb-button-blue backend-header-item inline-flex items-center gap-2 px-3 py-2 text-xs"
             >
-              <Settings2 size={15} aria-hidden="true" /> Backend URL
+              <SlidersHorizontal size={15} aria-hidden="true" /> Settings
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-5 py-8">
+      <main className="dashboard-main mx-auto max-w-5xl px-5 py-8">
         <div className="mb-8">
           <div className="hero-tag mb-3 inline-flex items-center gap-2 px-3 py-1 text-xs">
             <Sparkles size={13} aria-hidden="true" /> Powered by Faster-Whisper
@@ -327,11 +406,11 @@ export default function App() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6">
-          <section className="space-y-5">
+        <div className="dashboard-grid grid grid-cols-1 gap-6">
+          <section className="dashboard-primary space-y-5">
             <UploadPanel file={file} onFileChange={handleFileChange} />
 
-            <div className="nb-panel settings-panel rounded-xl border p-5">
+            <div id="transcription-settings" className="nb-panel settings-panel rounded-xl border p-5">
               <div className="settings-panel-heading mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Languages size={18} className="section-icon" aria-hidden="true" />
@@ -355,7 +434,7 @@ export default function App() {
                   <label htmlFor="transcription-model" className="setting-label">Model</label>
                   <input
                     id="transcription-model"
-                    className="nb-control setting-control w-full p-3 text-sm"
+                    className="nb-control setting-control transcription-setting-control w-full p-3 text-sm"
                     value={TRANSCRIPTION_MODEL}
                     readOnly
                     aria-readonly="true"
@@ -369,7 +448,7 @@ export default function App() {
                     id="audio-language"
                     value={settings.language}
                     onChange={(event) => updateSetting("language", event.target.value)}
-                    className="nb-control setting-control w-full p-3 text-sm"
+                    className="nb-control setting-control transcription-setting-control w-full p-3 text-sm"
                   >
                     {TRANSCRIPTION_LANGUAGES.map(({ value, label }) => (
                       <option key={value} value={value}>{label}</option>
@@ -522,7 +601,7 @@ export default function App() {
             />
           </section>
 
-          <section className="space-y-5">
+          <section className="dashboard-secondary space-y-5">
             <div className="nb-panel preview-panel rounded-xl border p-5">
               <h3 className="panel-title mb-4 font-semibold">Media preview</h3>
               <VideoPreview
@@ -533,6 +612,8 @@ export default function App() {
                 onTimeUpdate={setMediaTime}
                 currentTime={mediaTime}
                 segments={segments}
+                activeSegmentIndex={activeSegmentIndex}
+                previewSettings={appPreferences.preview}
               />
               {duration > 0 && (
                 <p className="duration-note mt-3 text-xs">
@@ -554,22 +635,19 @@ export default function App() {
                   segments={segments}
                   onChange={handleSegmentsChange}
                   onSeek={seekMedia}
+                  activeSegmentIndex={activeSegmentIndex}
+                  autoScrollActive={appPreferences.editor.autoScrollActive}
+                  highlightActiveSegment={appPreferences.editor.highlightActiveSegment}
                 />
               </div>
 
               {segments.length > 0 && (
                 <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <button
-                    onClick={() =>
-                      downloadSubtitle(
-                        generateSRT(segments),
-                        "subtitles.srt",
-                        "text/plain",
-                      )
-                    }
-                    className="nb-button nb-button-red flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold"
+                    onClick={() => downloadExport(appPreferences.export.format)}
+                    className={`nb-button ${appPreferences.export.format === "srt" ? "nb-button-red" : "nb-button-yellow"} flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold`}
                   >
-                    <Download size={16} aria-hidden="true" /> Export SRT
+                    <Download size={16} aria-hidden="true" /> Export {appPreferences.export.format.toUpperCase()} <span className="default-format-tag">Default</span>
                   </button>
                   <button
                     type="button"
@@ -580,16 +658,10 @@ export default function App() {
                     <Copy size={16} aria-hidden="true" /> Salin
                   </button>
                   <button
-                    onClick={() =>
-                      downloadSubtitle(
-                        generateVTT(segments),
-                        "subtitles.vtt",
-                        "text/vtt",
-                      )
-                    }
-                    className="nb-button nb-button-yellow flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold"
+                    onClick={() => downloadExport(appPreferences.export.format === "srt" ? "vtt" : "srt")}
+                    className={`nb-button ${appPreferences.export.format === "srt" ? "nb-button-yellow" : "nb-button-red"} flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold`}
                   >
-                    <Download size={16} aria-hidden="true" /> Export VTT
+                    <Download size={16} aria-hidden="true" /> Export {appPreferences.export.format === "srt" ? "VTT" : "SRT"}
                   </button>
                 </div>
               )}
@@ -616,6 +688,23 @@ export default function App() {
           onConnected={handleBackendConnected}
           onDisconnect={handleBackendDisconnected}
           onCancel={() => setIsBackendSettingsOpen(false)}
+        />
+      )}
+      {isAppSettingsOpen && (
+        <AppSettingsDialog
+          preferences={appPreferences}
+          updatePreference={updateAppPreference}
+          onChangeUiStyle={updateUiStyle}
+          transcriptionSettings={settings}
+          onOpenTranscription={openTranscriptionSettings}
+          onResetTranscription={resetTranscriptionSettings}
+          currentBackendUrl={activeApiUrl}
+          onConfigureBackend={() => {
+            setIsAppSettingsOpen(false);
+            setIsBackendSettingsOpen(true);
+          }}
+          onResetAll={resetAllSettings}
+          onClose={() => setIsAppSettingsOpen(false)}
         />
       )}
     </div>

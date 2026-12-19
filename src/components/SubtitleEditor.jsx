@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Trash2 } from "lucide-react";
 
 function timestamp(seconds) {
@@ -7,7 +8,22 @@ function timestamp(seconds) {
   return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(5, "0")}`;
 }
 
-export default function SubtitleEditor({ segments, onChange, onSeek }) {
+export default function SubtitleEditor({
+  segments,
+  onChange,
+  onSeek,
+  activeSegmentIndex = -1,
+  autoScrollActive = false,
+  highlightActiveSegment = true,
+}) {
+  const activeRowRef = useRef(null);
+
+  useEffect(() => {
+    if (!autoScrollActive || activeSegmentIndex < 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    activeRowRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+  }, [activeSegmentIndex, autoScrollActive]);
+
   function updateSegment(index, field, value) {
     onChange(segments.map((segment, i) =>
       i === index ? { ...segment, [field]: value } : segment
@@ -29,7 +45,12 @@ export default function SubtitleEditor({ segments, onChange, onSeek }) {
   return (
     <div className="space-y-3">
       {segments.map((segment, index) => (
-        <div key={`${index}-${segment.start}`} className="subtitle-row p-4">
+        <div
+          key={`${index}-${segment.start}`}
+          ref={index === activeSegmentIndex ? activeRowRef : null}
+          className={`subtitle-row p-4${highlightActiveSegment && index === activeSegmentIndex ? " is-active" : ""}`}
+          aria-current={index === activeSegmentIndex ? "true" : undefined}
+        >
           <div className="mb-3 flex items-center justify-between">
             <button onClick={() => onSeek(segment.start)} className="timestamp-button text-xs font-medium">
               #{index + 1} · {timestamp(segment.start)}

@@ -1,11 +1,27 @@
 import { Video, Music } from "lucide-react";
 
-function SubtitleCaption({ segment }) {
+function SubtitleCaption({ segment, settings, isAudio = false }) {
   if (!segment?.text?.trim()) return null;
 
+  const positionStyles = {
+    top: { top: "8%", bottom: "auto", transform: "none" },
+    middle: { top: "50%", bottom: "auto", transform: "translateY(-50%)" },
+    bottom: { top: "auto", bottom: "8%", transform: "none" },
+  };
+
   return (
-    <div className="subtitle-preview-overlay" aria-live="off">
-      <span className="subtitle-preview-text">{segment.text}</span>
+    <div className="subtitle-preview-overlay" aria-live="off" style={positionStyles[settings.position]}>
+      <span
+        className="subtitle-preview-text"
+        style={{
+          maxWidth: `${settings.maxWidth}%`,
+          fontSize: `${settings.fontSize}px`,
+          color: isAudio ? settings.audioTextColor : settings.videoTextColor,
+          backgroundColor: isAudio ? settings.audioBackgroundColor : settings.videoBackgroundColor,
+        }}
+      >
+        {segment.text}
+      </span>
     </div>
   );
 }
@@ -16,8 +32,17 @@ export default function VideoPreview({
   videoRef,
   onDuration,
   onTimeUpdate,
-  currentTime = 0,
   segments = [],
+  activeSegmentIndex = -1,
+  previewSettings = {
+    fontSize: 22,
+    position: "bottom",
+    maxWidth: 100,
+    videoTextColor: "#ffffff",
+    videoBackgroundColor: "#000000",
+    audioTextColor: "#000000",
+    audioBackgroundColor: "#ffffff",
+  },
 }) {
   function syncMediaTime(event) {
     onTimeUpdate?.(event.currentTarget.currentTime || 0);
@@ -28,14 +53,7 @@ export default function VideoPreview({
     syncMediaTime(event);
   }
 
-  const activeSegment = segments.find((segment) => {
-    const start = Number(segment.start);
-    const end = Number(segment.end);
-    return Number.isFinite(start)
-      && Number.isFinite(end)
-      && currentTime >= start
-      && currentTime < end;
-  });
+  const activeSegment = segments[activeSegmentIndex];
 
   if (!file) {
     return (
@@ -59,7 +77,7 @@ export default function VideoPreview({
           onPlay={syncMediaTime}
           className="media-video-element"
         />
-        <SubtitleCaption segment={activeSegment} />
+        <SubtitleCaption segment={activeSegment} settings={previewSettings} />
       </div>
     );
   }
@@ -79,7 +97,7 @@ export default function VideoPreview({
           onPlay={syncMediaTime}
           className="mt-5 w-[85%]"
         />
-        <SubtitleCaption segment={activeSegment} />
+        <SubtitleCaption segment={activeSegment} settings={previewSettings} isAudio />
       </div>
     );
   }
